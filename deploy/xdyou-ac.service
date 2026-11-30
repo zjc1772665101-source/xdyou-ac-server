@@ -1,0 +1,27 @@
+[Unit]
+Description=XDYou dormitory air conditioner management
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=xdyou-ac
+Group=xdyou-ac
+WorkingDirectory=/opt/xdyou-ac-server
+EnvironmentFile=/etc/xdyou-ac.env
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ExecStart=/opt/xdyou-ac-server/.venv/bin/python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --no-proxy-headers --limit-concurrency 96
+Restart=on-failure
+RestartSec=5s
+StateDirectory=xdyou-ac
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+MemoryHigh=256M
+MemoryMax=384M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

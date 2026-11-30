@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>西电云空调</title>
+  <meta name="apple-mobile-web-app-title" content="西电云空调">
+  <meta name="application-name" content="西电云空调">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/panel.js"></script>
+</head>
+<body data-theme="dark" data-mode="off" data-power="off" data-freshness="unknown" data-speed="auto" data-view="login">
+  <!-- 全屏 3D 热力学数字孪生舞台（支持 WebGL2 与 Canvas 2D 自动降级） -->
+  <canvas id="stage-canvas" class="stage-canvas" aria-label="宿舍空调三维实时状态舞台"></canvas>
+  <div class="stage-vignette" aria-hidden="true"></div>
+
+  <!-- 浮动消息提示层 -->
+  <div id="toast-layer" class="toast-layer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- 登录舞台前景卡片 -->
+  <main id="login-view" class="login-stage" hidden>
+    <section class="login-card" id="login-card" data-glass-lens="panel" aria-labelledby="login-title">
+      <div class="login-head">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <rect x="3" y="9" width="30" height="14" rx="5" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M8 23h20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M11 27c1.2 1.8 1.2 3.2 0 5M18 27c1.2 1.8 1.2 3.2 0 5M25 27c1.2 1.8 1.2 3.2 0 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="27" cy="16" r="1.5" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="login-title">西电云空调</h1>
+          <p class="sub-copy">登录遥控空调，或先试用本地演示</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form">
+        <label class="field-group" for="login-token">
+          <span>管理令牌</span>
+          <div class="secret-input">
+            <input id="login-token" name="token" type="password" autocomplete="current-password" placeholder="请输入服务管理令牌" required>
+            <button id="toggle-token" type="button" class="icon-btn" aria-label="显示管理令牌" aria-pressed="false">
+              <svg class="ico-eye" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/>
+              </svg>
+              <svg class="ico-eye-off" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 3l18 18M10.6 10.6a2.8 2.8 0 0 0 2.8 2.8M9.5 5.8A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16.8 16.8 0 0 1-3.3 4.1M6.2 7.8A16.5 16.5 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.3 0 2.5-.3 3.6-.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </label>
+        <p id="login-error" class="form-error" role="alert"></p>
+        <button id="login-submit" class="btn-primary login-submit" type="submit">
+          <span class="btn-label">解锁控制台</span>
+          <svg class="btn-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 10h11M11 5.5L15.5 10 11 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </form>
+      <form id="user-form" class="login-form" hidden>
+        <label class="field-group" for="user-imei">
+          <span>空调 IMEI</span>
+          <input id="user-imei" name="username" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" autocomplete="username" aria-describedby="imei-help" required>
+          <small id="imei-help" class="login-help">扫码查看空调机身二维码，填入其中的 15 位 IMEI。</small>
+        </label>
+        <label class="field-group" for="user-password">
+          <span>设备账户密码</span>
+          <input id="user-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+        </label>
+        <label class="login-invite-choice"><input type="checkbox" id="use-device-invite"> 使用共享开通码</label>
+        <label id="device-invite-field" class="field-group" for="device-invite" hidden>
+          <span>共享开通码</span>
+          <input id="device-invite" type="password" minlength="43" maxlength="43" autocomplete="off" aria-describedby="invite-help">
+          <small id="invite-help" class="login-help">首次开通请填入共享开通码并自选至少 8 个字符的密码，提交后直接进入控制台；所有住户共用自签发起的 30 天。</small>
+        </label>
+        <p id="user-receipt" class="login-help" role="status" hidden></p>
+        <p id="user-error" class="form-error" role="alert"></p>
+        <button id="user-submit" class="btn-primary login-submit" type="submit">登录我的空调</button>
+        <button id="user-activate-existing" class="btn-ghost" type="submit" hidden>已有账户，启用共享权限</button>
+        <button id="show-admin-login" class="btn-ghost" type="button">返回管理端登录</button>
+      </form>
+      <div class="login-options">
+        <button id="show-user-login" class="btn-ghost" type="button">宿舍用户</button>
+        <a class="btn-ghost" href="/?demo=1">访客体验<span class="demo-option-note"> · 本地模拟</span></a>
+      </div>
+    </section>
+  </main>
+
+  <!-- 主控悬浮 HUD 层 -->
+  <div id="dashboard" class="hud-shell" hidden>
+    <!-- 顶部单行悬浮状态灵动岛 -->
+    <header class="top-bar" data-glass-lens="pill">
+      <div class="top-left">
+        <div class="top-brand">
+          <span class="fresh-pulse" aria-hidden="true"></span>
+          <h1 id="device-label" class="device-title">宿舍空调</h1>
+        </div>
+        <div class="top-status-text">
+          <span id="freshness-text" class="fresh-label">等待设备上报</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <span id="device-check" class="check-meta">同步中</span>
+        </div>
+      </div>
+
+      <div class="top-metrics" aria-label="用电量概览">
+        <div class="metric-item">
+          <span class="metric-k">累计</span>
+          <strong id="energy-current" class="metric-v">--</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-k">今日</span>
+          <strong id="energy-today" class="metric-v">--</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-k">24h</span>
+          <strong id="energy-rolling" class="metric-v">--</strong>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="scene-control">
+          <button id="scene-toggle" type="button" class="hud-icon-btn" data-next-scene="bay" aria-label="切换三维景致" title="切换景致：活态海湾" aria-pressed="false">
+          <svg class="ico-scene-classic" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 18h16M7 18l2-8h6l2 8M8 10l4-5 4 5M12 5V3M12 13v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg class="ico-scene-ocean" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 4.2L17.8 14.2H12V4.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M12 6.8L7.2 14.2H12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M4.2 17.2c1.6 1.2 3.4 1.2 5 0 1.6 1.2 3.4 1.2 5 0 1.6 1.2 3.4 1.2 5 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <svg class="ico-scene-studio" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3.5" y="6.5" width="17" height="7.5" rx="2.6" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M7 14h10M8.5 17.2c.8 1.1.8 2 0 3.1M12 17.2c.8 1.1.8 2 0 3.1M15.5 17.2c.8 1.1.8 2 0 3.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <svg class="ico-scene-bay" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 4.5a5 5 0 0 1 4.4 7.3A3.5 3.5 0 0 1 15 18H8.6a3.6 3.6 0 0 1-1.2-7A5 5 0 0 1 12 4.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M12 13v7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          </button>
+          <div id="scene-hint" class="scene-hint" hidden>
+            <p id="scene-hint-copy" role="status">点上方按钮，切换 4 种背景。</p>
+            <button id="dismiss-scene-hint" type="button">知道了</button>
+          </div>
+        </div>
+        <button id="zen-toggle" type="button" class="hud-icon-btn" aria-label="切换沉浸观景模式" title="沉浸观景（隐藏控制面板）" aria-pressed="false">
+          <svg class="ico-zen-enter" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg class="ico-zen-exit" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="refresh" type="button" class="hud-icon-btn" aria-label="刷新设备状态" title="刷新设备状态">
+          <svg class="ico-refresh" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5M20 4v4.5h-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="theme-toggle" type="button" class="hud-icon-btn" aria-label="切换深浅色主题" title="切换深浅色主题">
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="logout" type="button" class="hud-text-btn">退出</button>
+      </div>
+    </header>
+
+    <!-- 左侧精工温控主控制台 -->
+    <section id="control-hud" class="thermostat-hud" data-glass-lens="panel" aria-label="空调实时控制">
+      <!-- 室温与电源顶栏 -->
+      <div class="thermo-head">
+        <div class="indoor-block">
+          <span class="micro-label">室内实时温度</span>
+          <div class="indoor-reading">
+            <strong id="indoor-value">--</strong>
+            <span class="unit">°C</span>
+          </div>
+          <p id="thermal-delta" class="thermal-delta">等待同步状态</p>
+        </div>
+
+        <button id="power-btn" type="button" class="power-orb" aria-label="开关电源" aria-pressed="false">
+          <span class="power-ring" aria-hidden="true"></span>
+          <span class="power-spinner" aria-hidden="true"></span>
+          <svg class="power-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.5v8.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M6.8 6.5a8 8 0 1 0 10.4 0" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          </svg>
+          <span id="power-label" class="power-state-text">关机</span>
+        </button>
+      </div>
+
+      <!-- 博物馆级双标 SVG 环形温控表盘 -->
+      <div class="dial-stage">
+        <svg id="thermo-dial" class="thermo-dial" viewBox="0 0 280 280" role="slider" tabindex="0"
+             aria-label="设定温度调节表盘" aria-valuemin="18" aria-valuemax="32" aria-valuenow="24">
+          <defs>
+            <linearGradient id="dial-grad-cool" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0284c7"/>
+              <stop offset="55%" stop-color="#38bdf8"/>
+              <stop offset="100%" stop-color="#a5f3fc"/>
+            </linearGradient>
+            <linearGradient id="dial-grad-heat" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ea580c"/>
+              <stop offset="55%" stop-color="#fb923c"/>
+              <stop offset="100%" stop-color="#fde047"/>
+            </linearGradient>
+            <linearGradient id="dial-grad-dry" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0d9488"/>
+              <stop offset="60%" stop-color="#2dd4bf"/>
+              <stop offset="100%" stop-color="#99f6e4"/>
+            </linearGradient>
+            <linearGradient id="dial-grad-fan" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#3b82f6"/>
+              <stop offset="60%" stop-color="#93c5fd"/>
+              <stop offset="100%" stop-color="#e0f2fe"/>
+            </linearGradient>
+            <linearGradient id="dial-grad-auto" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#10b981"/>
+              <stop offset="50%" stop-color="#38bdf8"/>
+              <stop offset="100%" stop-color="#a78bfa"/>
+            </linearGradient>
+            <linearGradient id="dial-grad-off" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#475569"/>
+              <stop offset="100%" stop-color="#94a3b8"/>
+            </linearGradient>
+          </defs>
+
+          <!-- 刻度线由 JS 生成为原生 SVG 线条 -->
+          <g id="dial-ticks" class="dial-ticks" aria-hidden="true"></g>
+
+          <!-- 背景底轨 -->
+          <path id="dial-track" class="dial-track" fill="none" stroke-linecap="round"/>
+
+          <!-- 室温至目标温差连接弧 -->
+          <path id="dial-bridge" class="dial-bridge" fill="none" stroke-linecap="round"/>
+
+          <!-- 目标温度激活弧 -->
+          <path id="dial-active" class="dial-active" fill="none" stroke-linecap="round"/>
+
+          <!-- 当前室温游标 -->
+          <g id="dial-indoor-marker" class="dial-indoor-marker" aria-hidden="true">
+            <circle id="dial-indoor-halo" class="indoor-halo" r="9"/>
+            <circle id="dial-indoor-dot" class="indoor-dot" r="4.5"/>
+          </g>
+
+          <!-- 可拖拽目标旋钮 -->
+          <g id="dial-knob" class="dial-knob" aria-hidden="true">
+            <circle id="dial-knob-glow" class="knob-glow" r="18"/>
+            <circle id="dial-knob-outer" class="knob-outer" r="12.5"/>
+            <circle id="dial-knob-inner" class="knob-inner" r="5"/>
+          </g>
+        </svg>
+
+        <!-- 表盘中央数字与微调按键 -->
+        <div class="dial-center">
+          <span id="dial-mode-name" class="dial-mode-name">待机</span>
+          <div class="target-readout">
+            <strong id="target-temp" class="target-num">24</strong>
+            <span class="target-deg">°C</span>
+          </div>
+          <div id="sync-status" class="sync-status" role="status" aria-live="polite">
+            <span class="sync-dot" aria-hidden="true"></span>
+            <svg class="sync-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="sync-text">已与设备同步</span>
+          </div>
+        </div>
+
+        <div class="dial-stepper">
+          <button id="temp-down" type="button" class="step-btn" aria-label="降低设定温度 1 度">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 10h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <span class="dial-bounds" aria-hidden="true">18° — 32°</span>
+          <button id="temp-up" type="button" class="step-btn" aria-label="升高设定温度 1 度">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 5v10M5 10h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 模式 5 档滑动胶囊 -->
+      <div class="control-block">
+        <div class="block-head">
+          <span>运行模式</span>
+          <span id="mode-summary" class="block-val">制冷</span>
+        </div>
+        <div id="mode-segmented" class="segmented seg-5" role="radiogroup" aria-label="运行模式" data-active-index="1">
+          <span class="seg-pill" aria-hidden="true"></span>
+          <button type="button" class="seg-opt" role="radio" data-mode-opt="auto" data-idx="0" aria-checked="false">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3v2M10 15v2M3 10h2M15 10h2M5.2 5.2l1.4 1.4M13.4 13.4l1.4 1.4M14.8 5.2l-1.4 1.4M6.6 13.4l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="10" cy="10" r="2.8" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+            <span>自动</span>
+          </button>
+          <button type="button" class="seg-opt" role="radio" data-mode-opt="cool" data-idx="1" aria-checked="true">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3v14M3.9 6.5l12.2 7M16.1 6.5l-12.2 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M8.2 4.6L10 6.2l1.8-1.6M8.2 15.4L10 13.8l1.8 1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>制冷</span>
+          </button>
+          <button type="button" class="seg-opt" role="radio" data-mode-opt="heat" data-idx="2" aria-checked="false">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M15.1 4.9l-1.4 1.4M6.3 13.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span>制热</span>
+          </button>
+          <button type="button" class="seg-opt" role="radio" data-mode-opt="dry" data-idx="3" aria-checked="false">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3.2C10 3.2 5.2 8.7 5.2 12.2a4.8 4.8 0 0 0 9.6 0C14.8 8.7 10 3.2 10 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            <span>除湿</span>
+          </button>
+          <button type="button" class="seg-opt" role="radio" data-mode-opt="fan" data-idx="4" aria-checked="false">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 8h8.8a2.2 2.2 0 1 0-2.1-2.8M3.5 11.5h11.5a2 2 0 1 1-1.9 2.6M3.5 14.8h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span>送风</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 风速 5 档 + 动态变速旋转风叶 SVG -->
+      <div class="control-block">
+        <div class="block-head">
+          <span class="fan-head">
+            <svg id="fan-blade-ico" class="fan-blade-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="1.8" fill="currentColor"/>
+              <path d="M10 8.2C10 5 12.5 3 14.2 4.3c1.3 1 .2 3.8-2.6 4.5M11.8 10c3.2 0 5.2 2.5 3.9 4.2-1 1.3-3.8.2-4.5-2.6M10 11.8c0 3.2-2.5 5.2-4.2 3.9-1.3-1-.2-3.8 2.6-4.5M8.2 10C5 10 3 7.5 4.3 5.8c1-1.3 3.8-.2 4.5 2.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+            <span>风速档位</span>
+          </span>
+          <span id="speed-summary" class="block-val">自动</span>
+        </div>
+        <div id="speed-segmented" class="segmented seg-5" role="radiogroup" aria-label="风速档位" data-active-index="0">
+          <span class="seg-pill" aria-hidden="true"></span>
+          <button type="button" class="seg-opt" role="radio" data-speed-opt="auto" data-idx="0" aria-checked="true"><span>自动</span></button>
+          <button type="button" class="seg-opt" role="radio" data-speed-opt="silent" data-idx="1" aria-checked="false"><span>静音</span></button>
+          <button type="button" class="seg-opt" role="radio" data-speed-opt="low" data-idx="2" aria-checked="false"><span>低风</span></button>
+          <button type="button" class="seg-opt" role="radio" data-speed-opt="medium" data-idx="3" aria-checked="false"><span>中风</span></button>
+          <button type="button" class="seg-opt" role="radio" data-speed-opt="high" data-idx="4" aria-checked="false"><span>高风</span></button>
+        </div>
+      </div>
+
+      <!-- 快捷功能弹性开关 -->
+      <div class="toggles-row" aria-label="快捷功能开关">
+        <button id="toggle-swing" type="button" class="feature-toggle" aria-pressed="false">
+          <svg class="feat-ico ico-swing" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+            <rect x="3" y="4" width="16" height="5" rx="2" stroke="currentColor" stroke-width="1.6"/>
+            <path class="swing-vane" d="M6 12.5l10 2.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M8 17.5c1.8.8 4.2.8 6 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span>上下扫风</span>
+        </button>
+
+        <button id="toggle-strong" type="button" class="feature-toggle" aria-pressed="false">
+          <svg class="feat-ico ico-strong" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+            <path d="M12.5 3L5.5 12h5.2L9.5 19l7-9h-5.2L12.5 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+          <span>强力模式</span>
+        </button>
+
+        <button id="toggle-heating" type="button" class="feature-toggle" aria-pressed="false">
+          <svg class="feat-ico ico-heating" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+            <path d="M7 17c-1.2-1.8 1.2-3.4 0-5.2-1.2-1.8 1.2-3.4 0-5.2M11 17c-1.2-1.8 1.2-3.4 0-5.2-1.2-1.8 1.2-3.4 0-5.2M15 17c-1.2-1.8 1.2-3.4 0-5.2-1.2-1.8 1.2-3.4 0-5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>辅助电热</span>
+        </button>
+      </div>
+
+      <!-- 移动端紧凑用电量条 -->
+      <div class="mobile-energy-strip" aria-label="用电量概览">
+        <div><span>累计</span><strong id="m-energy-current">--</strong></div>
+        <div><span>今日</span><strong id="m-energy-today">--</strong></div>
+        <div><span>24h</span><strong id="m-energy-rolling">--</strong></div>
+      </div>
+    </section>
+
+    <!-- 右侧/底部抽屉背景遮罩（点击关闭抽屉） -->
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <!-- 侧滑 / 底部抽屉工作区 -->
+    <aside id="drawer" class="drawer" data-glass-lens="drawer" aria-label="扩展功能面板" hidden>
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="drawer-top">
+        <div class="drawer-tabs" role="tablist" aria-label="功能分区">
+          <button type="button" class="drawer-tab" role="tab" data-panel="schedule" aria-selected="true">定时计划</button>
+          <button type="button" class="drawer-tab" role="tab" data-panel="automation" aria-selected="false">智能温控</button>
+          <button type="button" class="drawer-tab" role="tab" data-panel="insights" aria-selected="false">数据日志</button>
+          <button id="security-tab" type="button" class="drawer-tab" role="tab" data-panel="security" aria-selected="false" hidden>安全</button>
+        </div>
+        <button id="drawer-close" type="button" class="hud-icon-btn" aria-label="收起面板">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- 面板 1：定时计划 -->
+        <section id="panel-schedule" class="drawer-pane">
+          <div class="pane-head">
+            <div>
+              <h2>定时计划</h2>
+              <p id="schedule-zone" class="pane-sub">按本地时区执行并在通电后自动重试</p>
+            </div>
+            <button id="new-task" type="button" class="btn-primary btn-sm">新建定时</button>
+          </div>
+          <div id="tasks-list" class="card-stack"></div>
+        </section>
+
+        <!-- 面板 2：智能温控与安全保护 -->
+        <section id="panel-automation" class="drawer-pane" hidden>
+          <div class="pane-head">
+            <div>
+              <h2>智能温控</h2>
+              <p id="rule-zone" class="pane-sub">连续采样确认后自动调节室温</p>
+            </div>
+            <button id="new-rule" type="button" class="btn-primary btn-sm">新建规则</button>
+          </div>
+
+          <!-- 顶部自动化状态与一键暂停栏 -->
+          <div id="auto-banner" class="auto-banner">
+            <div class="auto-banner-info">
+              <span class="auto-dot" aria-hidden="true"></span>
+              <div>
+                <strong id="auto-status-title">自动化运行中</strong>
+                <p id="auto-status-detail" class="pane-sub">正在监测室温与运行状态</p>
+              </div>
+            </div>
+            <div class="auto-quick-switches">
+              <button id="quick-pause-temp" type="button" class="chip-switch" aria-pressed="false">暂停温控</button>
+              <button id="quick-pause-all" type="button" class="chip-switch" aria-pressed="false">暂停全部</button>
+            </div>
+          </div>
+
+          <div id="rules-list" class="card-stack"></div>
+
+          <div class="divider"></div>
+
+          <!-- 自动化保护详细参数 -->
+          <form id="automation-settings" class="settings-block">
+            <div class="pane-head compact">
+              <div>
+                <h3>安全保护与静默参数</h3>
+                <p class="pane-sub">手动控制后自动静默，避免与个人意愿冲突</p>
+              </div>
+            </div>
+
+            <div class="switch-list">
+              <label class="switch-row">
+                <span>暂停全部自动化（含定时与温控）</span>
+                <input type="checkbox" name="pause_all" class="ios-switch">
+              </label>
+              <label class="switch-row">
+                <span>仅暂停智能温控（保留早晨定时）</span>
+                <input type="checkbox" name="pause_temperature" class="ios-switch">
+              </label>
+              <label class="switch-row">
+                <span>启用最长连续开机保护</span>
+                <input type="checkbox" name="max_runtime_enabled" class="ios-switch">
+              </label>
+            </div>
+
+            <div class="num-grid">
+              <label class="field-group">
+                <span>手动控制静默（分钟）</span>
+                <input name="manual_silence_minutes" type="number" min="0" max="1440" value="60" required>
+              </label>
+              <label class="field-group">
+                <span>上报有效期（秒）</span>
+                <input name="stale_after_seconds" type="number" min="30" max="86400" value="300" required>
+              </label>
+              <label class="field-group">
+                <span>最长连续开机（分钟）</span>
+                <input name="max_runtime_minutes" type="number" min="1" max="1440" value="240" required>
+              </label>
+            </div>
+
+            <div class="settings-footer">
+              <p id="automation-result" class="form-hint" role="status"></p>
+              <button type="submit" class="btn-primary btn-sm">保存保护设置</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 面板 3：数据图表与执行日志 -->
+        <section id="panel-insights" class="drawer-pane" hidden>
+          <div class="pane-head">
+            <div>
+              <h2>温度与用电趋势</h2>
+              <p id="history-note" class="pane-sub">最近 48 次采样记录</p>
+            </div>
+            <div id="chart-mode-seg" class="segmented seg-2 mini-seg" role="radiogroup" aria-label="图表视图" data-active-index="0">
+              <span class="seg-pill" aria-hidden="true"></span>
+              <button type="button" class="seg-opt" role="radio" data-chart-mode="temp" data-idx="0" aria-checked="true"><span>温度</span></button>
+              <button type="button" class="seg-opt" role="radio" data-chart-mode="energy" data-idx="1" aria-checked="false"><span>用电</span></button>
+            </div>
+          </div>
+
+          <div class="chart-frame">
+            <canvas id="trend-chart" class="trend-chart" aria-label="室内温度与用电趋势交互图表"></canvas>
+            <p id="chart-empty" class="chart-empty" hidden>至少需要 2 次有效采样才能绘制曲线</p>
+          </div>
+
+          <div class="sub-section">
+            <h3>执行与重试记录</h3>
+            <div id="runs-list" class="timeline-list"></div>
+          </div>
+
+          <div class="sub-section">
+            <h3>近期设备采样</h3>
+            <div id="readings-list" class="readings-list"></div>
+          </div>
+        </section>
+
+        <section id="panel-security" class="drawer-pane" hidden>
+          <div class="pane-head">
+            <div>
+              <h2>安全防护与 IP 封禁</h2>
+              <p class="pane-sub">当前来源 IP <strong id="security-current-ip">—</strong></p>
+            </div>
+            <button id="refresh-security" class="btn-ghost btn-sm" type="button">刷新</button>
+          </div>
+          <form id="ban-form" class="item-card">
+            <label class="field-group"><span>IP 地址或 CIDR 网段</span><input id="ban-target" maxlength="64" placeholder="例如 192.0.2.0/24" required></label>
+            <label class="field-group"><span>封禁时长（分钟，留空为永久）</span><input id="ban-minutes" type="number" min="1" max="525600" inputmode="numeric"></label>
+            <label class="field-group"><span>封禁原因</span><input id="ban-reason" maxlength="160" required></label>
+            <button class="btn-primary btn-sm" type="submit">添加封禁</button>
+          </form>
+          <p id="security-result" class="form-hint" role="status"></p>
+          <section class="sub-section"><h3>当前封禁</h3><div id="security-bans" class="card-stack"></div></section>
+          <section class="sub-section"><h3>近期安全事件</h3><div id="security-events" class="timeline-list"></div></section>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 底部悬浮导航坞（桌面端居右下/底部，移动端固定底栏） -->
+    <nav id="dock" class="floating-dock" data-glass-lens="pill" aria-label="主功能导航">
+      <button type="button" class="dock-btn is-active" data-dock="control">
+        <svg viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.5" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M11 7.5V11l2.4 1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+        <span>遥控</span>
+      </button>
+      <button type="button" class="dock-btn" data-dock="schedule">
+        <svg viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <rect x="3.5" y="4.5" width="15" height="14" rx="3" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M7.5 2.8v3M14.5 2.8v3M3.5 9h15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+        <span>定时</span>
+        <em id="dock-schedule-count" class="dock-count" hidden>0</em>
+      </button>
+      <button type="button" class="dock-btn" data-dock="automation">
+        <svg viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <path d="M11 3.5v9.8a3.2 3.2 0 1 0 3.2 3.2c0-1.2-.7-2.3-1.7-2.8V5a1.5 1.5 0 0 0-3 0v8.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span>温控</span>
+        <em id="dock-auto-dot" class="dock-status-dot" hidden></em>
+      </button>
+      <button type="button" class="dock-btn" data-dock="insights">
+        <svg viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <path d="M3.5 16.5l4.8-5.2 3.6 2.8 6.6-7.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>数据</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 模态弹窗层：定时任务编辑器（桌面居中 / 手机底部 Sheet） -->
+  <div id="task-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+      <div class="modal-head">
+        <h2 id="task-modal-title">新建定时任务</h2>
+        <button id="close-task-modal" type="button" class="hud-icon-btn" aria-label="关闭定时编辑器">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 一键宿舍快捷场景模板 -->
+      <div class="preset-strip" aria-label="快捷场景模板">
+        <button type="button" class="preset-btn" data-task-preset="morning-heat">工作日 06:30 制热</button>
+        <button type="button" class="preset-btn" data-task-preset="morning-cool">工作日 06:30 制冷</button>
+        <button type="button" class="preset-btn" data-task-preset="night-off">每晚 23:30 关机</button>
+      </div>
+
+      <form id="task-editor" class="modal-form">
+        <div class="form-grid">
+          <label class="field-group span-2">
+            <span>任务名称</span>
+            <input name="name" maxlength="80" placeholder="例如：工作日早晨制热" required>
+          </label>
+          <label class="field-group">
+            <span>重复方式</span>
+            <select name="kind">
+              <option value="daily">每天</option>
+              <option value="weekly">指定星期</option>
+              <option value="once">仅一次</option>
+            </select>
+          </label>
+          <label id="clock-field" class="field-group">
+            <span>触发时间</span>
+            <input name="clock" type="time" step="1" value="06:30" required>
+          </label>
+          <label id="once-field" class="field-group" hidden>
+            <span>触发时间（本地）</span>
+            <input name="at" type="datetime-local" step="1" disabled>
+          </label>
+          <label class="field-group">
+            <span>通电重试窗口（分钟）</span>
+            <input name="window" type="number" min="0.25" max="720" step="any" value="20" required>
+          </label>
+          <label class="field-group">
+            <span>重试间隔（秒）</span>
+            <input name="interval" type="number" min="5" max="3600" value="30" required>
+          </label>
+        </div>
+
+        <fieldset id="week-field" class="weekday-fieldset" hidden>
+          <legend>触发星期</legend>
+          <div id="days" class="weekday-pills"></div>
+        </fieldset>
+
+        <div class="action-section">
+          <h3>目标动作</h3>
+          <div class="action-fields form-grid"></div>
+        </div>
+
+        <label class="switch-row">
+          <span>启用此定时任务</span>
+          <input type="checkbox" name="enabled" class="ios-switch" checked>
+        </label>
+
+        <p id="task-error" class="form-error" role="alert"></p>
+
+        <div class="modal-actions">
+          <button id="cancel-task" type="button" class="btn-ghost">取消</button>
+          <button type="submit" class="btn-primary">保存定时任务</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 模态弹窗层：智能温控规则编辑器 -->
+  <div id="rule-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
+      <div class="modal-head">
+        <h2 id="rule-modal-title">新建温控规则</h2>
+        <button id="close-rule-modal" type="button" class="hud-icon-btn" aria-label="关闭温控编辑器">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 一键温控预设模板 -->
+      <div class="preset-strip" aria-label="快捷温控模板">
+        <button type="button" class="preset-btn" data-rule-preset="cold-heat">太冷自动制热</button>
+        <button type="button" class="preset-btn" data-rule-preset="hot-cool">太热自动制冷</button>
+        <button type="button" class="preset-btn" data-rule-preset="comfort-off">舒适后自动关机</button>
+      </div>
+
+      <form id="rule-editor" class="modal-form">
+        <div class="form-grid">
+          <label class="field-group span-2">
+            <span>规则名称</span>
+            <input name="name" maxlength="80" placeholder="例如：夜间低温自动制热" required>
+          </label>
+          <label class="field-group">
+            <span>触发条件</span>
+            <select name="comparison">
+              <option value="gte">室温 ≥ 阈值</option>
+              <option value="lte">室温 ≤ 阈值</option>
+            </select>
+          </label>
+          <label class="field-group">
+            <span>温度阈值（°C）</span>
+            <input name="threshold" type="number" min="-50" max="80" step="0.1" value="28.5" required>
+          </label>
+          <label class="field-group">
+            <span>连续确认采样（次）</span>
+            <input name="consecutive_samples" type="number" min="1" max="20" value="2" required>
+          </label>
+          <label class="field-group">
+            <span>防抖回差（°C）</span>
+            <input name="hysteresis" type="number" min="0" max="30" step="0.1" value="1.0" required>
+          </label>
+          <label class="field-group">
+            <span>触发冷却（分钟）</span>
+            <input name="cooldown_minutes" type="number" min="0" max="1440" value="30" required>
+          </label>
+          <label class="field-group">
+            <span>生效开始时间</span>
+            <input name="starts_at" type="time" step="1">
+          </label>
+          <label class="field-group">
+            <span>生效结束时间</span>
+            <input name="ends_at" type="time" step="1">
+          </label>
+        </div>
+        <p class="field-note">起止时间同时留空表示全天生效；结束早于开始表示跨午夜时段。</p>
+
+        <fieldset class="weekday-fieldset">
+          <legend>生效星期（留空表示每天）</legend>
+          <div id="rule-days" class="weekday-pills"></div>
+        </fieldset>
+
+        <div class="action-section">
+          <h3>触发动作</h3>
+          <div class="action-fields form-grid"></div>
+        </div>
+
+        <label class="switch-row">
+          <span>启用此温控规则</span>
+          <input type="checkbox" name="enabled" class="ios-switch" checked>
+        </label>
+
+        <p id="rule-error" class="form-error" role="alert"></p>
+
+        <div class="modal-actions">
+          <button id="cancel-rule" type="button" class="btn-ghost">取消</button>
+          <button type="submit" class="btn-primary">保存温控规则</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 复用动作字段模板 -->
+  <template id="action-fields-tpl">
+    <label class="field-group">
+      <span>电源</span>
+      <select name="power">
+        <option value="">保持不变</option>
+        <option value="true">开机</option>
+        <option value="false">关机（独立动作）</option>
+      </select>
+    </label>
+    <label class="field-group">
+      <span>设定温度（°C）</span>
+      <input name="temperature" type="number" min="18" max="32" step="1" placeholder="保持不变">
+    </label>
+    <label class="field-group">
+      <span>运行模式</span>
+      <select name="mode">
+        <option value="">保持不变</option>
+        <option value="cool">制冷</option>
+        <option value="heat">制热</option>
+        <option value="dry">除湿</option>
+        <option value="fan">送风</option>
+        <option value="auto">自动</option>
+      </select>
+    </label>
+    <label class="field-group">
+      <span>风速档位</span>
+      <select name="speed">
+        <option value="">保持不变</option>
+        <option value="auto">自动</option>
+        <option value="silent">静音</option>
+        <option value="low">低风</option>
+        <option value="medium">中风</option>
+        <option value="high">高风</option>
+      </select>
+    </label>
+    <details class="extras-box span-2">
+      <summary>高级功能（扫风 / 强力 / 辅热）</summary>
+      <div class="form-grid extras-grid">
+        <label class="field-group">
+          <span>上下扫风</span>
+          <select name="swing">
+            <option value="">保持</option>
+            <option value="true">开启</option>
+            <option value="false">关闭</option>
+          </select>
+        </label>
+        <label class="field-group">
+          <span>强力模式</span>
+          <select name="strong">
+            <option value="">保持</option>
+            <option value="true">开启</option>
+            <option value="false">关闭</option>
+          </select>
+        </label>
+        <label class="field-group">
+          <span>辅助电热</span>
+          <select name="heating">
+            <option value="">保持</option>
+            <option value="true">开启</option>
+            <option value="false">关闭</option>
+          </select>
+        </label>
+      </div>
+    </details>
+  </template>
+</body>
+</html>

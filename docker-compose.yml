@@ -1,0 +1,14 @@
+services:
+  ac:
+    build: .
+    restart: unless-stopped
+    env_file: ${AC_ENV_FILE:-.env}
+    environment:
+      AC_DATABASE: /data/ac.sqlite3
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ac-data:/data
+
+volumes:
+  ac-data:
