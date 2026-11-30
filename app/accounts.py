@@ -112,7 +112,7 @@ class AccountStore:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO entitlements VALUES (?, ?, ?)", (user_id, deadline, now))
 
-    def enroll(self, imei, salt, password, deadline, now, limit=50):
+    def enroll(self, imei, salt, password, deadline, now, limit=100):
         user_id = secrets.token_hex(16)
         with self.db:
             count = self.db.execute("SELECT count(*) FROM users").fetchone()[0]
