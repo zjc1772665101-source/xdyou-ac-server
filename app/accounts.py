@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS enrollment_requests (
     password BLOB NOT NULL, expires_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS enrollment_imei ON enrollment_requests(imei);
+CREATE TABLE IF NOT EXISTS ip_enrollments (
+    ip TEXT NOT NULL, user_id TEXT PRIMARY KEY REFERENCES users(id), enrolled_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ip_enrollments_ip ON ip_enrollments(ip);
 """
 
 
@@ -112,17 +116,23 @@ class AccountStore:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO entitlements VALUES (?, ?, ?)", (user_id, deadline, now))
 
-    def enroll(self, imei, salt, password, deadline, now, limit=100):
+    def enroll(self, imei, salt, password, deadline, now, *, ip=None, limit=100, ip_limit=5):
         user_id = secrets.token_hex(16)
         with self.db:
+            if self.db.execute("SELECT 1 FROM users WHERE imei = ?", (imei,)).fetchone():
+                return "exists", None
             count = self.db.execute("SELECT count(*) FROM users").fetchone()[0]
             if count >= limit:
-                return None
-            if self.db.execute("SELECT 1 FROM users WHERE imei = ?", (imei,)).fetchone():
-                return False
+                return "site_full", None
+            if ip is not None:
+                ip_count = self.db.execute("SELECT count(*) FROM ip_enrollments WHERE ip = ?", (ip,)).fetchone()[0]
+                if ip_count >= ip_limit:
+                    return "ip_limit", None
             self.db.execute("INSERT INTO users VALUES (?, ?, ?, ?)", (user_id, imei, salt, password))
             self.db.execute("INSERT INTO entitlements VALUES (?, ?, ?)", (user_id, deadline, now))
-        return user_id
+            if ip is not None:
+                self.db.execute("INSERT INTO ip_enrollments VALUES (?, ?, ?)", (ip, user_id, now))
+        return "ok", user_id
 
     def issue_session(self, user_id, now, deadline):
         value = secrets.token_urlsafe(32)

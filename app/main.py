@@ -296,15 +296,15 @@ def create_app(settings=None, *, transport=None, webhook_transport=None, backgro
             if user is None:
                 if deadline is None or len(login.password) < 8:
                     raise HTTPException(401, "身份验证失败")
-                retry = request.app.state.security.check_enroll(request.state.client_ip)
-                if retry:
-                    raise HTTPException(429, "同一 IP 开通过于频繁，请稍后再试", headers={"Retry-After": str(retry)})
-                user_id = accounts.enroll(login.imei, salt, password, deadline, now)
-                if user_id is None:
+                outcome, user_id = accounts.enroll(
+                    login.imei, salt, password, deadline, now, ip=str(request.state.client_ip)
+                )
+                if outcome == "ip_limit":
+                    raise HTTPException(429, "同一 IP 最多开通 5 台设备", headers={"Retry-After": "3600"})
+                if outcome == "site_full":
                     raise HTTPException(429, "当前共享服务名额已满", headers={"Retry-After": "300"})
-                if user_id is False:
+                if outcome != "ok":
                     raise HTTPException(401, "身份验证失败")
-                request.app.state.security.record_enroll(request.state.client_ip)
             else:
                 if not hmac.compare_digest(password, user["password"]):
                     raise HTTPException(401, "身份验证失败")

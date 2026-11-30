@@ -97,13 +97,15 @@ async def test_admin_only_manual_bans_cidr_expiry_and_removal(tmp_path):
         assert (await client.get("/api/admin/security")).status_code == 403
         assert (await client.post("/api/admin/bans", json={"target": "198.51.100.2", "reason": "test"}, headers=BROWSER)).status_code == 403
         assert (await client.delete("/api/admin/bans/1", headers=BROWSER)).status_code == 403
-        # 同 IP 每小时最多自助开通 5 台新设备
+        # 同一 IP 累计最多自助开通 5 台设备（不随时间重置，且换 IP 不受影响）
         for offset in range(1, 5):
             assert (await client.post("/api/user-login", json={**data, "imei": f"12345678901234{5 + offset}", "enroll": True}, headers=BROWSER)).status_code == 204
         sixth = await client.post("/api/user-login", json={**data, "imei": "123456789012350", "enroll": True}, headers=BROWSER)
         assert sixth.status_code == 429 and int(sixth.headers["Retry-After"]) > 0
-        clock.now += 3600
-        assert (await client.post("/api/user-login", json={**data, "imei": "123456789012350", "enroll": True}, headers=BROWSER)).status_code == 204
+        clock.now += 86400
+        assert (await client.post("/api/user-login", json={**data, "imei": "123456789012350", "enroll": True}, headers=BROWSER)).status_code == 429
+        async with browser(app, "2001:db8:1::6") as other_ip:
+            assert (await other_ip.post("/api/user-login", json={**data, "imei": "123456789012350", "enroll": True}, headers=BROWSER)).status_code == 204
 
 
 @pytest.mark.anyio

@@ -107,7 +107,6 @@ class Security:
         self.last_flush = clock()
         self.last_prune = self.last_flush
         self.buckets = ExpiringMap(180)
-        self.enrollments = ExpiringMap(3600)
         self.failures = ExpiringMap(600)
         self.probes = ExpiringMap(60)
         self.floods = ExpiringMap(60)
@@ -260,26 +259,6 @@ class Security:
             return max(1, math.ceil((1 - state[0]) * 60 / per_minute))
         state[0] -= 1
         return 0
-
-    def check_enroll(self, ip, window=3600, limit=5):
-        now = self.clock()
-        samples = self.enrollments.get(str(ip), now, deque())
-        if samples is None:
-            return 60
-        while samples and samples[0] <= now - window:
-            samples.popleft()
-        if len(samples) >= limit:
-            return max(1, math.ceil(samples[0] + window - now))
-        return 0
-
-    def record_enroll(self, ip, window=3600):
-        now = self.clock()
-        samples = self.enrollments.get(str(ip), now, deque())
-        if samples is None:
-            return
-        while samples and samples[0] <= now - window:
-            samples.popleft()
-        samples.append(now)
 
     @staticmethod
     def write_limits(path):
